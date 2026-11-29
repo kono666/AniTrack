@@ -37,7 +37,14 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # 必须是带 pgvector 的镜像: V19 迁移要建 vector(1024) 列,
+    # 镜像里没有这个扩展的话后端启动时 Flyway 会直接失败.
+    # 它是 postgres:16 的同版本分支(同一套数据目录), 旧的 pgdata 卷可以直接沿用.
+    #
+    # 用 pgvector/pgvector:pg16 而不是 postgres:16 + 手动装扩展:
+    # 后者要求每次换机器都记得装一遍, 而"忘了装"的表现是启动失败,
+    # 与"数据库连不上"看起来一模一样.
+    image: pgvector/pgvector:pg16
     container_name: anitrack-db
     restart: unless-stopped
     logging: *default-logging
