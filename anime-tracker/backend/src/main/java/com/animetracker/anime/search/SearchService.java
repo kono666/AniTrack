@@ -98,8 +98,10 @@ public class SearchService {
             }
         }
 
-        List<Rrf.Fused> fused = Rrf.fuse(ranked, Rrf.DEFAULT_K, safeLimit);
-        List<SearchHit> hits = toHits(fused, similarities);
+        Map<String, Double> weights = Map.of(PATH_KEYWORD, props.getFusion().getKeywordWeight());
+        List<Rrf.Fused> fused = Rrf.fuse(ranked, Rrf.DEFAULT_K, safeLimit, weights);
+        boolean exactFirst = mode == SearchMode.HYBRID && props.getFusion().isExactFirst();
+        List<SearchHit> hits = toHits(fused, similarities, q, exactFirst);
         return new SearchOutcome(q, mode, hits, sources, degraded, reason,
                 System.currentTimeMillis() - start);
     }
@@ -116,8 +118,9 @@ public class SearchService {
         return found.stream().limit(cap).map(Anime::getId).toList();
     }
 
-    /** 融合后的 id → 实体 → 对外的结果对象，保持融合顺序 */
-    private List<SearchHit> toHits(List<Rrf.Fused> fused, Map<Integer, Double> similarities) {
+    /** 融合后的 id → 实体 → 对外的结果对象，保持融合顺序；exactFirst 时精确命中置顶 */
+    private List<SearchHit> toHits(List<Rrf.Fused> fused, Map<Integer, Double> similarities,
+                                   String query, boolean exactFirst) {
         if (fused.isEmpty()) {
             return List.of();
         }
@@ -126,15 +129,42 @@ public class SearchService {
                 .collect(Collectors.toMap(Anime::getId, Function.identity(), (a, b) -> a));
 
         List<SearchHit> out = new ArrayList<>(fused.size());
+        List<SearchHit> exact = new ArrayList<>();
         for (Rrf.Fused f : fused) {
             Anime a = byId.get(f.subjectId());
             if (a == null) {
                 // 向量表里可能残留已删除的条目（外键是 CASCADE，但历史数据不一定干净）
                 continue;
             }
-            out.add(new SearchHit(a.getId(), a.getTitle(), a.getTitleCn(),
-                    f.score(), similarities.get(f.subjectId()), f.matchedBy()));
+            SearchHit hit = new SearchHit(a.getId(), a.getTitle(), a.getTitleCn(),
+                    f.score(), similarities.get(f.subjectId()), f.matchedBy());
+            // 稳定分区：精确命中的保持彼此原有的相对顺序，其余也保持原序
+            (exactFirst && matchesExactly(a, query) ? exact : out).add(hit);
+        }
+        if (exactFirst && !exact.isEmpty()) {
+            exact.addAll(out);
+            return exact;
         }
         return out;
+    }
+
+    /** query 与标题/中文名/某个别名完全相等（忽略首尾空白与大小写） */
+    private static boolean matchesExactly(Anime a, String query) {
+        if (same(a.getTitle(), query) || same(a.getTitleCn(), query)) {
+            return true;
+        }
+        String aliases = a.getAliases();
+        if (aliases != null) {
+            for (String alias : aliases.split(",")) {
+                if (same(alias, query)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean same(String name, String query) {
+        return name != null && name.trim().equalsIgnoreCase(query);
     }
 }

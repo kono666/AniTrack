@@ -76,6 +76,22 @@ class RrfTest {
     }
 
     @Test
+    @DisplayName("加权：keyword 第 1 的 2 倍权重能压过 vector 第 1")
+    void weightsBreakTheTie() {
+        Map<String, List<Integer>> ranked = new LinkedHashMap<>();
+        ranked.put("keyword", List.of(1));
+        ranked.put("vector", List.of(2));
+
+        // 等权时两者同分，按 id 升序 → 1 在前
+        assertThat(Rrf.fuse(ranked, 60, 10))
+                .extracting(Rrf.Fused::subjectId).containsExactly(1, 2);
+
+        // vector 权重 2：2 在前
+        assertThat(Rrf.fuse(ranked, 60, 10, Map.of("vector", 2.0)))
+                .extracting(Rrf.Fused::subjectId).containsExactly(2, 1);
+    }
+
+    @Test
     @DisplayName("k 越小，第一名越强势（同一条 id 在两路都第一时领先更多）")
     void kControlsSharpness() {
         Map<String, List<Integer>> ranked = new LinkedHashMap<>();

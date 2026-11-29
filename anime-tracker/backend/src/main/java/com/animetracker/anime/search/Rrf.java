@@ -38,6 +38,20 @@ public final class Rrf {
      * @param limit  最多返回多少条，&lt;=0 表示不限
      */
     public static List<Fused> fuse(Map<String, List<Integer>> ranked, int k, int limit) {
+        return fuse(ranked, k, limit, Map.of());
+    }
+
+    /**
+     * 带权重的版本：{@code score = Σ weight(path) / (k + rank)}.
+     *
+     * <p>为什么需要权重：等权时「keyword 第 1」与「vector 第 1」同分（都是 1/(k+1)），
+     * 并列只能按 id 决定顺序 —— 实测会把精确命中的条目标挤到第 2（见 E1 #2/#24/#30/#40）。
+     * 权重让"字面命中"比"向量猜的第一名"更值钱，同时保留向量补召回的作用。
+     *
+     * @param weights 路径名 → 权重，缺省为 1.0
+     */
+    public static List<Fused> fuse(Map<String, List<Integer>> ranked, int k, int limit,
+                                   Map<String, Double> weights) {
         // 用 TreeMap 只是为了让遍历顺序稳定（按 id）；真正的排序在最后做
         Map<Integer, Double> scores = new TreeMap<>();
         Map<Integer, Set<String>> sources = new TreeMap<>();
@@ -47,12 +61,13 @@ public final class Rrf {
             if (ids == null) {
                 continue;
             }
+            double weight = weights.getOrDefault(e.getKey(), 1.0);
             for (int i = 0; i < ids.size(); i++) {
                 Integer id = ids.get(i);
                 if (id == null) {
                     continue;
                 }
-                scores.merge(id, 1.0 / (k + i + 1), Double::sum);
+                scores.merge(id, weight / (k + i + 1), Double::sum);
                 sources.computeIfAbsent(id, x -> new LinkedHashSet<>()).add(e.getKey());
             }
         }

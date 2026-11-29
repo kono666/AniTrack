@@ -34,6 +34,7 @@ class SearchServiceTest {
     private EmbeddingClient client;
     private VectorIndex index;
     private AnimeRepository repo;
+    private SemanticSearchProperties props;
     private SearchService service;
 
     @BeforeEach
@@ -41,7 +42,7 @@ class SearchServiceTest {
         client = mock(EmbeddingClient.class);
         index = mock(VectorIndex.class);
         repo = mock(AnimeRepository.class);
-        SemanticSearchProperties props = new SemanticSearchProperties();
+        props = new SemanticSearchProperties();
         props.setTopK(50);
         service = new SearchService(client, index, repo, props);
     }
@@ -144,6 +145,42 @@ class SearchServiceTest {
         SearchOutcome out = service.search("q", SearchMode.SEMANTIC, 10);
 
         assertThat(out.hits()).extracting(SearchHit::subjectId).containsExactly(8);
+    }
+
+    @Test
+    @DisplayName("exact-first：与中文名完全相等的条目置顶，即使融合分不是最高")
+    void exactMatchGoesFirst() {
+        props.getFusion().setExactFirst(true);
+        keywordReturns(1, 2);
+        when(client.available()).thenReturn(true);
+        when(client.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(index.search(any(), eq(50))).thenReturn(vec(2, 0.90));
+        Anime a1 = Anime.builder().id(1).title("T1").titleCn("甲").build();
+        Anime a2 = Anime.builder().id(2).title("T2").titleCn("乙").build();
+        when(repo.findAllById(any())).thenReturn(List.of(a1, a2));
+
+        SearchOutcome on = service.search("甲", SearchMode.HYBRID, 10);
+        assertThat(on.hits()).extracting(SearchHit::subjectId).containsExactly(1, 2);
+
+        // 关掉后回到融合分排序：向量第 1 的 2 在前
+        props.getFusion().setExactFirst(false);
+        SearchOutcome off = service.search("甲", SearchMode.HYBRID, 10);
+        assertThat(off.hits()).extracting(SearchHit::subjectId).containsExactly(2, 1);
+    }
+
+    @Test
+    @DisplayName("keyword-weight：权重 >1 时关键词第 1 压过向量第 1")
+    void keywordWeightBreaksTie() {
+        props.getFusion().setKeywordWeight(2.0);
+        keywordReturns(1);
+        when(client.available()).thenReturn(true);
+        when(client.embed(anyList())).thenReturn(List.of(new float[]{0.1f}));
+        when(index.search(any(), eq(50))).thenReturn(vec(2, 0.90));
+        when(repo.findAllById(any())).thenReturn(List.of(anime(1), anime(2)));
+
+        SearchOutcome out = service.search("q", SearchMode.HYBRID, 10);
+
+        assertThat(out.hits()).extracting(SearchHit::subjectId).containsExactly(1, 2);
     }
 
     @Test

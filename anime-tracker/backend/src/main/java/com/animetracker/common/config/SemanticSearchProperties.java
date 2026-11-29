@@ -48,4 +48,39 @@ public class SemanticSearchProperties {
      * 20s 是"上游挂了"的判定线。再长就是把故障时长搬成自己的故障时长。
      */
     private int readTimeout = 20_000;
+
+    /** 融合策略（只影响 HYBRID） */
+    private Fusion fusion = new Fusion();
+
+    /**
+     * 融合的两个旋钮.
+     *
+     * <p>这两个值都有实测支撑（E1，50 题）：
+     * <ul>
+     *   <li>{@code exactFirst} 默认开：Hit@1 从 0.840 提到 0.900，MRR 0.897 → 0.927；
+     *       关掉就是"改进前"的行为，用来复现历史结果；</li>
+     *   <li>{@code keywordWeight} 保持 1.0：单独调到 1.5 只到 0.880，
+     *       与精确置顶叠加也没有额外收益。</li>
+     * </ul>
+     */
+    @Data
+    public static class Fusion {
+
+        /**
+         * 关键词路径在 RRF 里的权重.
+         *
+         * <p>1.0 是等权：keyword 第 1 与 vector 第 1 同分，并列按 id 排序 ——
+         * 这会把精确命中的条目挤到第 2（E1 实测 4 题，#2/#24/#30/#40），
+         * 所以有了下面那个更直接的规则。
+         */
+        private double keywordWeight = 1.0;
+
+        /**
+         * 精确命中置顶：query 与标题/中文名/别名完全相等时，把该条目排到最前.
+         *
+         * <p>只作用于 HYBRID。KEYWORD 是产品现有行为的基线，不能被这条规则改写，
+         * 否则对照就没有意义了。
+         */
+        private boolean exactFirst = true;
+    }
 }
