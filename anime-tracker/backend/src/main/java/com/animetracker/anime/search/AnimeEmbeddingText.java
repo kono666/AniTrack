@@ -37,16 +37,21 @@ public final class AnimeEmbeddingText {
     }
 
     public static String build(Anime a) {
+        return build(a.getTitle(), a.getTitleCn(), a.getAliases(), a.getSummary());
+    }
+
+    /**
+     * 按字段拼装.
+     *
+     * <p>单独开这个重载，是因为批跑走的是 JDBC 列（不全量加载实体），
+     * 两边必须用**同一份**规则 —— 各写一份，改了一边就会让索引与查询不一致。
+     */
+    public static String build(String title, String titleCn, String aliases, String summary) {
         List<String> lines = new ArrayList<>(4);
-        addIfPresent(lines, a.getTitle());
-        addIfPresent(lines, a.getTitleCn());
-
-        String aliases = joinAliases(a.getAliases());
-        addIfPresent(lines, aliases);
-
-        String summary = trimSummary(a.getSummary());
-        addIfPresent(lines, summary);
-
+        addIfPresent(lines, title);
+        addIfPresent(lines, titleCn);
+        addIfPresent(lines, joinAliases(aliases));
+        addIfPresent(lines, trimSummary(summary));
         return String.join("\n", lines);
     }
 

@@ -516,6 +516,14 @@ anitrack:
       top-k: 50
       batch-size: 16
 
+    # 向量回填 (见 EmbeddingBackfillRunner)。一次性任务，跑完就该关掉。
+    #   limit 0 = 全部；大于 0 时按评分人数从多到少挑，用来先验证召回。
+    #   page-size 只影响从库里读的批次大小，与 embedding 的批量无关。
+    embedding-backfill:
+      enabled: ${EMBEDDING_BACKFILL_ENABLED:false}
+      limit: ${EMBEDDING_BACKFILL_LIMIT:0}
+      page-size: 200
+
 # ============================================================
 # 大模型接入 (AI 助手)
 # 密钥只从环境变量读取, 绝不写进代码库.
