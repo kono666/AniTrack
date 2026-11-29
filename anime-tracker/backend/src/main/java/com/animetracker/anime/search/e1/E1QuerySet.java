@@ -9,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.animetracker.common.util.CsvLine;
+
 /**
  * E1 查询集的读取.
  *
@@ -33,7 +35,7 @@ public final class E1QuerySet {
         if (lines.isEmpty()) {
             throw new IllegalArgumentException("E1 查询集为空: " + path);
         }
-        List<String> header = splitCsv(lines.get(0).replace("﻿", ""));
+        List<String> header = CsvLine.split(lines.get(0).replace("﻿", ""));
         Map<String, Integer> col = new HashMap<>();
         for (int i = 0; i < header.size(); i++) {
             col.put(header.get(i).trim(), i);
@@ -57,7 +59,7 @@ public final class E1QuerySet {
             if (line.isBlank()) {
                 continue;
             }
-            List<String> f = splitCsv(line);
+            List<String> f = CsvLine.split(line);
             out.add(new Query(
                     Integer.parseInt(f.get(iNo).trim()),
                     f.get(iText).trim(),
@@ -68,34 +70,4 @@ public final class E1QuerySet {
         return out;
     }
 
-    /** 最小 RFC 4180：支持双引号包裹、"" 转义、引号内的逗号 */
-    static List<String> splitCsv(String line) {
-        List<String> out = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (quoted) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        cur.append('"');
-                        i++;
-                    } else {
-                        quoted = false;
-                    }
-                } else {
-                    cur.append(c);
-                }
-            } else if (c == '"') {
-                quoted = true;
-            } else if (c == ',') {
-                out.add(cur.toString());
-                cur.setLength(0);
-            } else {
-                cur.append(c);
-            }
-        }
-        out.add(cur.toString());
-        return out;
-    }
 }
