@@ -95,6 +95,17 @@ public class SearchService {
                 degraded = true;
                 reason = e.getMessage();
                 log.warn("语义路径失败, 降级为纯关键词: {}", e.getMessage());
+            } catch (RuntimeException e) {
+                // 向量表不存在（比如在 H2 上误开了开关）会在这里变成 DataAccessException。
+                // 统一折成「不可用」：HYBRID 降级、SEMANTIC 报错，而不是把 500 抛给用户。
+                SearchUnavailableException wrapped = new SearchUnavailableException(
+                        "向量检索失败: " + e.getMessage(), e);
+                if (mode == SearchMode.SEMANTIC) {
+                    throw wrapped;
+                }
+                degraded = true;
+                reason = wrapped.getMessage();
+                log.warn("向量路径异常, 降级为纯关键词: {}", e.getMessage());
             }
         }
 
@@ -102,6 +113,12 @@ public class SearchService {
         List<Rrf.Fused> fused = Rrf.fuse(ranked, Rrf.DEFAULT_K, safeLimit, weights);
         boolean exactFirst = mode == SearchMode.HYBRID && props.getFusion().isExactFirst();
         List<SearchHit> hits = toHits(fused, similarities, q, exactFirst);
+
+        // 一条都没有、向量表又是空的：这是"索引没建"，不是"没找到"。
+        // 只在结果为空时查一次 count —— 正常情况下不该为这件事多付一次查询。
+        if (hits.isEmpty() && mode != SearchMode.KEYWORD && !degraded && vectorIndex.count() == 0) {
+            throw new SearchUnavailableException("语义索引尚未建立（anime_embedding 里 0 条向量）");
+        }
         return new SearchOutcome(q, mode, hits, sources, degraded, reason,
                 System.currentTimeMillis() - start);
     }
